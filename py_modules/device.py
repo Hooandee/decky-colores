@@ -26,6 +26,7 @@ DEVICE_REGISTRY = [
     ("board", "RC72LA", "ROG Ally X"),
     ("board", "RC73YA", "ROG Xbox Ally"),
     ("board", "RC73XA", "ROG Xbox Ally X"),
+    ("board", "RC74XA", "ROG Xbox Ally X20"),
     ("product", "83E1", "Legion Go"),
     ("product", "83L3", "Legion Go S"),
     ("product", "83Q2", "Legion Go S"),
@@ -168,6 +169,7 @@ def build_capabilities(profile, has_led, zones, max_brightness, ambilight, power
             power_led_available and power_led.supports_independent_states()
         ),
         "sleepChargingIndicator": False,
+        "xboxButtonLed": False,
         "hasBattery": bool(battery),
         "batteryMode": bool(battery) and active["color"],
         "temperatureMode": bool(temperature) and active["color"],
@@ -265,11 +267,17 @@ def _build_hid_context(profile, ambilight, power_led=None, battery=False, temper
         device.set_color_correction(correction)
     if profile.get("aura_all_zone") and hasattr(device, "set_all_zone_first"):
         device.set_all_zone_first(True)
+    if profile.get("aura_feature_all_zone") and hasattr(device, "set_feature_all_zone"):
+        device.set_feature_all_zone(True)
+    if profile.get("xbox_button_led") and hasattr(device, "set_xbox_button_led"):
+        device.set_xbox_button_led(True)
     zones = profile.get("zones") or 1
     capabilities = build_capabilities(profile, True, zones, 100, ambilight, power_led, battery, temperature)
     capabilities["perZone"] = device.supports_per_zone()
     capabilities["hardwareEffects"] = device.supports_hardware_effects()
     capabilities["reconnectable"] = True
+    supports_xbox = getattr(device, "supports_xbox_button_led", None)
+    capabilities["xboxButtonLed"] = bool(callable(supports_xbox) and supports_xbox())
     return {"device": device, "capabilities": capabilities}
 
 

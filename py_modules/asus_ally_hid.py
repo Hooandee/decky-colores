@@ -68,6 +68,75 @@ def sleep_charging_power_cmd(enabled):
     return buf([DRIVER_ID, 0xD1, 0x09, 0x01, mask])
 
 
+# ROG Xbox Ally X20 (RC74XA) Xbox button LED controls (captured from Armoury Crate):
+# - bit 0x10 of the 0x5A 0xD1 0x09 0x01 <mask> feature report (low bits: boot|awake|shutdown = 0x0B, sleep = 0x04)
+# - brightness 0..3 via 0x5D 0xD1 0x20 0x01 <level> output report
+# - steady/breathe via 0x5A 0xD1 0x21 0x02 <0x00|0x01> 0x08 feature report
+XBOX_LED_BASE_MASK = 0x0B
+XBOX_LED_SLEEP_BIT = 0x04
+XBOX_LED_BUTTON_BIT = 0x10
+
+
+def xbox_button_power_cmd(sleep_charging=False, xbox_button=True):
+    mask = (
+        XBOX_LED_BASE_MASK
+        | (XBOX_LED_SLEEP_BIT if sleep_charging else 0x00)
+        | (XBOX_LED_BUTTON_BIT if xbox_button else 0x00)
+    )
+    return buf([DRIVER_ID, 0xD1, 0x09, 0x01, mask])
+
+
+def xbox_button_brightness_cmd(level):
+    return buf([RGB_ID, 0xD1, 0x20, 0x01, max(0, min(3, int(level)))])
+
+
+def xbox_button_breathe_cmd(enabled):
+    return buf([DRIVER_ID, 0xD1, 0x21, 0x02, 0x01 if enabled else 0x00, 0x08])
+
+
+# ROG Xbox Ally X20 (RC74XA) Aura ring reports (verified on hardware):
+# All ring reports go over HID feature reports (SET_REPORT) on 0B05:1B4C interface 2:
+# - init:       5a "ASUS Tech.Inc."
+# - brightness: 5d ba c5 c4 <0..3>
+# - color/mode: 5a b3 00 <mode> <r> <g> <b> <speed> <dir> ... (zone 0x00 drives both rings)
+# - latch/set:  5a b5
+# - apply:      5a b4
+def x20_init_cmds():
+    return [bytes([DRIVER_ID]) + b"ASUS Tech.Inc." + bytes(49)]
+
+
+def x20_brightness_cmd(level):
+    return buf([RGB_ID, 0xBA, 0xC5, 0xC4, max(0, min(3, int(level)))])
+
+
+def x20_zone_cmd(mode, r, g, b, speed=0x00, direction=0x00, r2=0, g2=0, b2=0):
+    return buf(
+        [
+            DRIVER_ID,
+            0xB3,
+            ZONE_ALL,
+            mode,
+            _clamp8(r),
+            _clamp8(g),
+            _clamp8(b),
+            speed if mode != MODE_SOLID else 0x00,
+            direction,
+            0x00,
+            _clamp8(r2),
+            _clamp8(g2),
+            _clamp8(b2),
+        ]
+    )
+
+
+def x20_latch_cmd():
+    return buf([DRIVER_ID, 0xB5])
+
+
+def x20_apply_cmd():
+    return buf([DRIVER_ID, 0xB4])
+
+
 def zone_cmd(zone, mode, r, g, b, speed=0x00, direction=0x00, r2=0, g2=0, b2=0):
     return buf(
         [

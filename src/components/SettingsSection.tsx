@@ -42,6 +42,7 @@ interface SettingsSectionProps {
   powerLedAwakeOff: boolean;
   powerLedSuspendOff: boolean;
   sleepChargingIndicator: boolean;
+  xboxButtonLed?: boolean;
   colorCalibration: CalibrationSteps;
   onColorCalibration: (steps: CalibrationSteps) => void;
   styles?: SavedStyle[];
@@ -52,6 +53,7 @@ interface SettingsSectionProps {
   onPowerLed: (v: boolean) => void;
   onPowerLedState: (state: PowerLedState, value: boolean) => void;
   onSleepChargingIndicator: (value: boolean) => void;
+  onXboxButtonLed?: (value: boolean) => void;
   onExperiment: (feature: string, val: boolean) => void;
   onReconnect: () => void;
 }
@@ -66,6 +68,7 @@ export const SettingsSection: FC<SettingsSectionProps> = ({
   powerLedAwakeOff,
   powerLedSuspendOff,
   sleepChargingIndicator,
+  xboxButtonLed = true,
   colorCalibration,
   onColorCalibration,
   styles,
@@ -76,6 +79,7 @@ export const SettingsSection: FC<SettingsSectionProps> = ({
   onPowerLed,
   onPowerLedState,
   onSleepChargingIndicator,
+  onXboxButtonLed,
   onExperiment,
   onReconnect,
 }) => {
@@ -199,6 +203,21 @@ export const SettingsSection: FC<SettingsSectionProps> = ({
             {hint(t("powerLed.warning"))}
           </>
         )}
+      </>
+    ) : null,
+
+    caps.xboxButtonLed ? (
+      <>
+        {sectionTitle(t("xboxButtonLed.section"))}
+        <PanelSectionRow>
+          <ToggleField
+            label={t("xboxButtonLed.label")}
+            description={t("xboxButtonLed.hint")}
+            checked={xboxButtonLed}
+            onChange={(value) => onXboxButtonLed?.(value)}
+            bottomSeparator="none"
+          />
+        </PanelSectionRow>
       </>
     ) : null,
 

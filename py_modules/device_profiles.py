@@ -177,6 +177,17 @@ ASUS_SYSFS["fallback"] = ASUS_ALLY_HID
 ASUS_SYSFS_SLEEP["fallback"] = ASUS_ALLY_HID
 # Xbox Ally boards: hid-asus-ally repaints the right ring unless the all-zone command goes first.
 XBOX_ALLY_HID = {**ASUS_ALLY_HID, "aura_all_zone": True}
+# Xbox Ally X20 (RC74XA): verified on hardware — per-zone 0x03/0x04 is ignored by the right ring
+# and 0x5A 0xD1 0x08 (stock hid-asus-ally) turns the right ring off. Drive both rings uniformly
+# via 0x5A 0xB3 zone 0x00 + 0x5A 0xB5/0xB4 feature reports and manage the green Xbox button LED.
+XBOX_ALLY_X20_HID = {
+    **ASUS_ALLY_HID,
+    "zones": 1,
+    "layout_kind": "uniform",
+    "max_render_fps": 15,
+    "aura_feature_all_zone": True,
+    "xbox_button_led": True,
+}
 XBOX_ALLY_SYSFS = {**ASUS_SYSFS, "fallback": XBOX_ALLY_HID}
 XBOX_ALLY_SYSFS_SLEEP = {**ASUS_SYSFS_SLEEP, "fallback": XBOX_ALLY_HID}
 OXP_SYSFS["fallback"] = OXP_HID
@@ -210,6 +221,7 @@ PROFILES = [
     ("board", "RC72LA", _profile(ASUS_SYSFS_SLEEP, "ROG Ally X")),
     ("board", "RC73YA", _profile(XBOX_ALLY_SYSFS, "ROG Xbox Ally")),
     ("board", "RC73XA", _profile(XBOX_ALLY_SYSFS_SLEEP, "ROG Xbox Ally X")),
+    ("board", "RC74XA", _profile(XBOX_ALLY_X20_HID, "ROG Xbox Ally X20")),
     ("product", "83E1", _profile(LEGION_GO_HID, "Legion Go", POWER_LED_LEDPM)),
     ("product", "83N0", _profile(LEGION_GO_HID, "Legion Go 2", POWER_LED_LPBL)),
     ("product", "83N1", _profile(LEGION_GO_HID, "Legion Go 2", POWER_LED_LPBL)),

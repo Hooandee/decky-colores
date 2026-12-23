@@ -56,6 +56,14 @@ try:
         speed_to_code,
         mode_code,
         sleep_charging_power_cmd,
+        xbox_button_power_cmd,
+        xbox_button_brightness_cmd,
+        xbox_button_breathe_cmd,
+        x20_init_cmds,
+        x20_brightness_cmd,
+        x20_zone_cmd,
+        x20_latch_cmd,
+        x20_apply_cmd,
         ZONE_ALL,
         ZONE_CODES,
         MODE_SOLID,
@@ -485,15 +493,90 @@ class AsusAllyHidDevice(_BaseHidDevice):
         super().__init__(transport)
         self._sleep_charging_indicator = False
         self._all_zone_first = False
+        self._xbox_button_led = False
+        self._xbox_button_enabled = True
+        self._feature_all_zone = False
+        self._prev_hw_level = None
+        self._prev_xbox_enabled = None
+        self._prev_xbox_level = None
+        self._prev_xbox_breathe = None
+
+    def invalidate(self):
+        super().invalidate()
+        self._prev_hw_level = None
+        self._prev_xbox_enabled = None
+        self._prev_xbox_level = None
+        self._prev_xbox_breathe = None
 
     def set_all_zone_first(self, enabled):
         # Xbox Ally boards: a uniform color also goes to zone 0x00 (both rings), because one
         # ring ignores its own zone code after hid-asus-ally repaints it.
         self._all_zone_first = bool(enabled)
 
-    def _zone_cmds(self, colors, mode, speed=0x00):
+    def set_xbox_button_led(self, enabled):
+        # ROG Xbox Ally X20 (RC74XA): green Xbox button LED controlled via bit 0x10 of the
+        # 0x5A 0xD1 0x09 feature report and 0x5D 0xD1 0x20 brightness output report.
+        self._xbox_button_led = bool(enabled)
+
+    def set_feature_all_zone(self, enabled):
+        # ROG Xbox Ally X20 (RC74XA): the right ring ignores per-zone 0x03/0x04 and turns off on
+        # 0x5A 0xD1 0x08; both rings respond together to 0x5A 0xB3 zone 0x00 + 0x5A 0xB5 feature
+        # reports (with 0x5A 0xB4 on mode change and 0x5D 0xBA 0xC5 0xC4 brightness feature).
+        self._feature_all_zone = bool(enabled)
+
+    def _send_feature(self, reps):
+        device = self._transport.hid_device
+        if device is None:
+            if not self._transport.is_ready():
+                self.last_error = getattr(
+                    self._transport, "last_error", "HID interface unavailable"
+                )
+                return False
+            device = self._transport.hid_device
+        sender = getattr(device, "send_feature_report", device.write)
+        for rep in reps:
+            try:
+                written = sender(rep)
+            except Exception as exc:
+                self.last_error = f"feature report failed: {type(exc).__name__}"
+                self._after_write(rep, None)
+                raise
+            self._after_write(rep, written)
+            if written != len(rep):
+                self.last_error = f"short feature report: {written}/{len(rep)}"
+                return False
+            self.last_error = None
+        return True
+
+    def _sync_xbox_button(self, level, breathe=False, force=False):
+        if not self._xbox_button_led:
+            return True
+        level = max(0, min(3, int(level)))
+        enabled = level > 0
+        breathe = bool(breathe) if enabled else False
+        feature_reps = []
+        if force or self._prev_xbox_enabled != enabled:
+            feature_reps.append(
+                xbox_button_power_cmd(
+                    sleep_charging=self._sleep_charging_indicator,
+                    xbox_button=enabled,
+                )
+            )
+        if enabled and (force or self._prev_xbox_breathe != breathe):
+            feature_reps.append(xbox_button_breathe_cmd(breathe))
+        if feature_reps and not self._send_feature(feature_reps):
+            return False
+        if force or self._prev_xbox_level != level:
+            if not self._write([xbox_button_brightness_cmd(level)]):
+                return False
+        self._prev_xbox_enabled = enabled
+        self._prev_xbox_level = level
+        self._prev_xbox_breathe = breathe
+        return True
+
+    def _zone_cmds(self, colors, mode, speed=0x00, force_all_zone=False):
         reps = []
-        if self._all_zone_first and len(set(colors)) == 1:
+        if self._all_zone_first and (force_all_zone or len(set(colors)) == 1):
             reps.append(zone_cmd(ZONE_ALL, mode, *colors[0], speed=speed))
         reps.extend(
             zone_cmd(code, mode, *color, speed=speed)
@@ -515,7 +598,7 @@ class AsusAllyHidDevice(_BaseHidDevice):
         )
 
     def supports_per_zone(self):
-        return True
+        return not self._feature_all_zone
 
     def supports_hardware_effects(self):
         return True
@@ -523,8 +606,32 @@ class AsusAllyHidDevice(_BaseHidDevice):
     def supports_sleep_charging_indicator(self):
         return True
 
+    def supports_xbox_button_led(self):
+        return bool(self._xbox_button_led)
+
+    def set_xbox_button_led_enabled(self, enabled):
+        self._xbox_button_enabled = bool(enabled)
+        if not self._xbox_button_led:
+            return False
+        level = 3 if self._xbox_button_enabled else 0
+        breathe = bool(self._prev_xbox_breathe) if self._xbox_button_enabled else False
+        return self._heal(
+            lambda: self._sync_xbox_button(level, breathe=breathe, force=True)
+        )
+
     def set_sleep_charging_indicator(self, enabled):
         self._sleep_charging_indicator = bool(enabled)
+        if self._xbox_button_led:
+            return self._heal(
+                lambda: self._send_feature(
+                    [
+                        xbox_button_power_cmd(
+                            sleep_charging=self._sleep_charging_indicator,
+                            xbox_button=self._xbox_button_enabled,
+                        )
+                    ]
+                )
+            )
         return self._heal(
             lambda: self._write(
                 [sleep_charging_power_cmd(self._sleep_charging_indicator)]
@@ -543,6 +650,24 @@ class AsusAllyHidDevice(_BaseHidDevice):
 
     def _off(self):
         def _do():
+            if not self._sync_xbox_button(
+                3 if self._xbox_button_enabled else 0,
+                breathe=False,
+                force=(self._prev_xbox_enabled is None),
+            ):
+                return False
+            if self._feature_all_zone:
+                reps = [
+                    x20_brightness_cmd(0),
+                    x20_zone_cmd(MODE_SOLID, 0, 0, 0),
+                    x20_latch_cmd(),
+                    x20_apply_cmd(),
+                ]
+                ok = self._send_feature(reps)
+                if ok:
+                    self._prev_hw_level = 0
+                    self._transport.prev_mode = None
+                return ok
             reps = [brightness_cmd(0), zone_cmd(0x00, MODE_SOLID, 0, 0, 0), *set_apply_cmds()]
             ok = self._write(reps)
             if ok:
@@ -560,18 +685,48 @@ class AsusAllyHidDevice(_BaseHidDevice):
 
         def _do():
             new_mode = self._transport.prev_mode != "solid"
-            reps = (
-                [
-                    *self._transport.awake_restore_cmds(
-                        self._sleep_charging_indicator
-                    ),
-                    *init_cmds(),
-                ]
-                if new_mode
-                else []
-            )
+            if self._xbox_button_led:
+                if not self._sync_xbox_button(
+                    3 if self._xbox_button_enabled else 0,
+                    breathe=False,
+                    force=new_mode,
+                ):
+                    return False
+            if self._feature_all_zone:
+                color = self._fit(zone_colors, brightness)[0]
+                reps = [*x20_init_cmds()] if new_mode else []
+                if new_mode or self._prev_hw_level != 3:
+                    reps.append(x20_brightness_cmd(3))
+                reps.append(x20_zone_cmd(MODE_SOLID, *color))
+                reps.append(x20_latch_cmd())
+                if new_mode:
+                    reps.append(x20_apply_cmd())
+                ok = self._send_feature(reps)
+                if ok:
+                    self._prev_hw_level = 3
+                    self._transport.prev_mode = "solid"
+                return ok
+            if self._xbox_button_led:
+                reps = [*init_cmds()] if new_mode else []
+            else:
+                reps = (
+                    [
+                        *self._transport.awake_restore_cmds(
+                            self._sleep_charging_indicator
+                        ),
+                        *init_cmds(),
+                    ]
+                    if new_mode
+                    else []
+                )
             reps.append(brightness_cmd(3))
-            reps.extend(self._zone_cmds(self._fit(zone_colors, brightness), MODE_SOLID))
+            reps.extend(
+                self._zone_cmds(
+                    self._fit(zone_colors, brightness),
+                    MODE_SOLID,
+                    force_all_zone=new_mode,
+                )
+            )
             # The MCU ignores Aura colors after hid-asus-ally repaints until they are latched again.
             # Not per frame: latching every frame makes the RC71L right ring flicker.
             if new_mode:
@@ -596,15 +751,41 @@ class AsusAllyHidDevice(_BaseHidDevice):
         r, g, b = self._correct(color)
 
         def _do():
-            reps = []
-            if self._transport.prev_mode is None:
-                reps.extend(
-                    self._transport.awake_restore_cmds(
-                        self._sleep_charging_indicator
+            first = self._transport.prev_mode is None
+            level = pct_to_level(brightness)
+            if self._xbox_button_led:
+                if not self._sync_xbox_button(
+                    3 if self._xbox_button_enabled else 0,
+                    breathe=(effect_id == "breathing" and self._xbox_button_enabled),
+                    force=first,
+                ):
+                    return False
+            if self._feature_all_zone:
+                mode_changed = self._transport.prev_mode != effect_id
+                reps = [*x20_init_cmds()] if first else []
+                if first or self._prev_hw_level != level:
+                    reps.append(x20_brightness_cmd(level))
+                reps.append(x20_zone_cmd(code, r, g, b, speed=speed_byte))
+                reps.append(x20_latch_cmd())
+                if mode_changed:
+                    reps.append(x20_apply_cmd())
+                ok = self._send_feature(reps)
+                if ok:
+                    self._prev_hw_level = level
+                    self._transport.prev_mode = effect_id
+                return ok
+            if self._xbox_button_led:
+                reps = []
+            else:
+                reps = []
+                if first:
+                    reps.extend(
+                        self._transport.awake_restore_cmds(
+                            self._sleep_charging_indicator
+                        )
                     )
-                )
             reps.extend(init_cmds())
-            reps.append(brightness_cmd(pct_to_level(brightness)))
+            reps.append(brightness_cmd(level))
             reps.extend(self._zone_cmds([(r, g, b)] * len(ZONE_CODES), code, speed_byte))
             reps.extend(set_apply_cmds())
             ok = self._write(reps)

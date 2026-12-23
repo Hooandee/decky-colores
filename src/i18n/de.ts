@@ -243,6 +243,9 @@ export const de: Record<string, string> = {
   "sleepCharging.section": "Ruhemodus",
   "sleepCharging.label": "Ladeanzeige im Ruhemodus",
   "sleepCharging.hint": "Lässt die Ringe blinken, während die Konsole im Ruhemodus lädt.",
+  "xboxButtonLed.section": "Xbox-Taste",
+  "xboxButtonLed.label": "Beleuchtung der Xbox-Taste",
+  "xboxButtonLed.hint": "Schaltet die grüne LED der Xbox-Taste unabhängig von den Stick-Ringen ein oder aus.",
 
   "report.button": "Bericht senden",
   "report.button.desc": "Funktioniert etwas nicht oder wünschst du dir eine neue Funktion in Colores? Beschreibe es mir; ich sende auch den technischen Beleuchtungskontext mit.",

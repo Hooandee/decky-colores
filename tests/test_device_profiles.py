@@ -15,6 +15,20 @@ def test_xbox_ally_x_matches_by_board():
     assert p["driver"] == "sysfs"
 
 
+def test_xbox_ally_x20_matches_by_board():
+    p = resolve_profile("RC74XA", "ROG XBOX Ally X RC74XA RC74XA")
+    assert p["name"] == "ROG Xbox Ally X20"
+    assert p["driver"] == "hid_asus_ally"
+    assert p["allow_sysfs_fallback"] is False
+    assert p["experimental"] == []
+    assert p["zones"] == 1
+    assert p["layout_kind"] == "uniform"
+    assert p["aura_feature_all_zone"] is True
+    assert p["xbox_button_led"] is True
+    assert p["conflicts_with_system_rgb"] is True
+    assert "spiral" not in p["supported_effects"]
+
+
 def test_msi_claw_8_profile_is_bgr_hid():
     p = resolve_profile("", "Claw 8 AI+ A2VM")
     assert p["name"] == "MSI Claw 8 AI+"

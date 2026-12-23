@@ -120,6 +120,19 @@ describe("SettingsSection sleep charging indicator", () => {
   });
 });
 
+describe("SettingsSection Xbox button LED", () => {
+  it("shows the Xbox button LED toggle only when supported", () => {
+    const supported = renderSettings({
+      ...capabilities,
+      xboxButtonLed: true,
+    });
+    const unsupported = renderSettings(capabilities);
+
+    expect(supported).toContain("xboxButtonLed.label");
+    expect(unsupported).not.toContain("xboxButtonLed.label");
+  });
+});
+
 describe("SettingsSection color calibration", () => {
   it("offers calibration only when the LEDs take color", () => {
     expect(renderSettings({ ...capabilities, color: true })).toContain("calibration.button");
