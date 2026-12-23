@@ -29,7 +29,7 @@ En este vídeo enseño y explico el plugin a fondo:
 
 | Marca | Modelos | Detalles |
 | --- | --- | --- |
-| ASUS ROG | Ally, Ally X, Xbox Ally, Xbox Ally X | 4 zonas RGB en los anillos de los joysticks |
+| ASUS ROG | Ally, Ally X, Xbox Ally, Xbox Ally X, Xbox Ally X20 | 4 zonas RGB en los anillos de los joysticks |
 | Lenovo Legion | Go, Go 2, Go S | Color por mando, botón de reconexión (ver más abajo) |
 | MSI | Claw, Claw 8 AI+ | 9 zonas |
 | AYN | Thor, Odin 3 (Linux, Armada OS) | 8 zonas en los anillos de los joysticks |

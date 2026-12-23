@@ -71,6 +71,7 @@ DEFAULTS = {
     "power_led_awake_off": None,
     "power_led_suspend_off": None,
     "sleep_charging_indicator": False,
+    "xbox_button_led": True,
     "charger_only": False,
     "force_control": False,
     "hhd_rgb_restore": None,
@@ -378,6 +379,7 @@ class Plugin:
         self._screen_ramp.snap(self._screen_target())
         self._apply_power_led()
         self._apply_sleep_charging_indicator()
+        self._apply_xbox_button_led()
         self._capture_startup_factory()
         self._ready = True
 
@@ -538,6 +540,21 @@ class Plugin:
             return True
         decky.logger.warning(
             "Colores: sleep charging indicator write failed (enabled=%s)",
+            enabled,
+        )
+        return False
+
+    def _apply_xbox_button_led(self) -> bool:
+        if not self._capabilities.get("xboxButtonLed"):
+            return False
+        setter = getattr(self._controller, "set_xbox_button_led_enabled", None)
+        if not callable(setter):
+            return False
+        enabled = bool(self._settings.get("xbox_button_led", True))
+        if setter(enabled):
+            return True
+        decky.logger.warning(
+            "Colores: Xbox button LED write failed (enabled=%s)",
             enabled,
         )
         return False
@@ -948,6 +965,7 @@ class Plugin:
             "powerLedAwakeOff": power_led_awake_off,
             "powerLedSuspendOff": power_led_suspend_off,
             "sleepChargingIndicator": s.get("sleep_charging_indicator", False),
+            "xboxButtonLed": bool(s.get("xbox_button_led", True)),
             "chargerOnly": s.get("charger_only", False),
             "forceControl": s.get("force_control", False),
             "batteryBreathe": s.get("battery_breathe", True),
@@ -1280,9 +1298,14 @@ class Plugin:
             self._capabilities["sleepChargingIndicator"] = bool(
                 sleep_ok and callable(supports) and supports()
             )
+        supports_xbox = getattr(self._controller, "supports_xbox_button_led", None)
+        self._capabilities["xboxButtonLed"] = bool(
+            ok and callable(supports_xbox) and supports_xbox()
+        )
         if hasattr(self, "_profiles"):
             self._sync_effective_profile()
         self._apply_sleep_charging_indicator()
+        self._apply_xbox_button_led()
         self._apply()
         self._journal_device()
         return bool(ok)
@@ -1403,6 +1426,14 @@ class Plugin:
         self._settings["sleep_charging_indicator"] = bool(enabled)
         self._persist_settings()
         self._apply_sleep_charging_indicator()
+
+    async def set_xbox_button_led(self, enabled: bool) -> None:
+        self._init()
+        if not self._capabilities.get("xboxButtonLed"):
+            return
+        self._settings["xbox_button_led"] = bool(enabled)
+        self._persist_settings()
+        self._apply_xbox_button_led()
 
     async def set_experiment(self, feature: str, on: bool) -> None:
         self._init()

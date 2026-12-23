@@ -71,3 +71,39 @@ def test_set_apply_order():
     reps = set_apply_cmds()
     assert reps[0][:2] == bytes([0x5D, 0xB5])
     assert reps[1][:2] == bytes([0x5D, 0xB4])
+
+
+def test_xbox_button_led_commands():
+    assert ally_hid.xbox_button_power_cmd(sleep_charging=False, xbox_button=True) == (
+        bytes.fromhex("5ad109011b") + bytes(59)
+    )
+    assert ally_hid.xbox_button_power_cmd(sleep_charging=True, xbox_button=True) == (
+        bytes.fromhex("5ad109011f") + bytes(59)
+    )
+    assert ally_hid.xbox_button_power_cmd(sleep_charging=False, xbox_button=False) == (
+        bytes.fromhex("5ad109010b") + bytes(59)
+    )
+    assert ally_hid.xbox_button_brightness_cmd(3) == (
+        bytes.fromhex("5dd1200103") + bytes(59)
+    )
+    assert ally_hid.xbox_button_brightness_cmd(0) == (
+        bytes.fromhex("5dd1200100") + bytes(59)
+    )
+    assert ally_hid.xbox_button_breathe_cmd(True) == (
+        bytes.fromhex("5ad121020108") + bytes(58)
+    )
+    assert ally_hid.xbox_button_breathe_cmd(False) == (
+        bytes.fromhex("5ad121020008") + bytes(58)
+    )
+
+
+def test_x20_feature_aura_commands():
+    (init,) = ally_hid.x20_init_cmds()
+    assert init[:15] == bytes([0x5A]) + b"ASUS Tech.Inc."
+    assert len(init) == 64
+    assert ally_hid.x20_brightness_cmd(3) == bytes.fromhex("5dbac5c403") + bytes(59)
+    assert ally_hid.x20_zone_cmd(MODE_SOLID, 255, 0, 128) == (
+        bytes.fromhex("5ab30000ff0080000000000000") + bytes(51)
+    )
+    assert ally_hid.x20_latch_cmd() == bytes.fromhex("5ab5") + bytes(62)
+    assert ally_hid.x20_apply_cmd() == bytes.fromhex("5ab4") + bytes(62)

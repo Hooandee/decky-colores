@@ -412,6 +412,13 @@ export function useColores() {
     );
   };
 
+  const setXboxButtonLed = (xboxButtonLed: boolean) => {
+    setState((s) => (s ? { ...s, xboxButtonLed } : s));
+    api.setXboxButtonLed(xboxButtonLed).catch((e) =>
+      console.error("Colores: setXboxButtonLed failed", e),
+    );
+  };
+
   const setForceControl = (forceControl: boolean) => {
     setState((s) => (s ? { ...s, forceControl } : s));
     api.setForceControl(forceControl).catch((e) =>
@@ -502,6 +509,7 @@ export function useColores() {
     setPowerLed,
     setPowerLedState,
     setSleepChargingIndicator,
+    setXboxButtonLed,
     setForceControl,
     setRememberStartup,
     setBatteryBreathe,

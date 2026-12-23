@@ -256,6 +256,9 @@ export const it: Record<string, string> = {
   "sleepCharging.section": "Sospensione",
   "sleepCharging.label": "Indicatore di carica durante la sospensione",
   "sleepCharging.hint": "Fa lampeggiare gli anelli mentre la console è sospesa e in carica.",
+  "xboxButtonLed.section": "Pulsante Xbox",
+  "xboxButtonLed.label": "Luce del pulsante Xbox",
+  "xboxButtonLed.hint": "Accende o spegne il LED verde del pulsante Xbox indipendentemente dagli anelli.",
 
   "report.button": "Invia una segnalazione",
   "report.button.desc":

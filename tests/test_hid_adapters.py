@@ -664,9 +664,9 @@ def _make_col_mdf5_root(tmp_path):
     dmi = os.path.join(root, "sys/class/dmi/id")
     os.makedirs(dmi)
     for name, content in {
-        "board_name": "RC74XA",
-        "product_name": "ROG XBOX Ally X RC74XA RC74XA",
-        "sys_vendor": "ASUS",
+        "board_name": "RC73XA",
+        "product_name": "ROG Xbox Ally X RC73XA_RC73XA",
+        "sys_vendor": "ASUSTeK COMPUTER INC.",
     }.items():
         with open(os.path.join(dmi, name), "w") as handle:
             handle.write(content)
@@ -715,6 +715,125 @@ def test_col_mdf5_per_zone_frames_keep_only_their_own_zones(hid_env, tmp_path):
     assert controller.apply_zones([(10, 0, 0), (20, 0, 0), (30, 0, 0), (40, 0, 0)], 100, True)
 
     assert [p[2] for p in writes if p[:2] == bytes([0x5D, 0xB3])] == [0x01, 0x02, 0x03, 0x04]
+    sys.modules.pop("device", None)
+
+
+def test_rc74xa_prefers_aura_hid_and_drives_xbox_button_led(hid_env, tmp_path):
+    adapters, writes = hid_env
+    features = []
+    fake_device_cls = sys.modules["lib_hid"].Device
+
+    class FeatureDevice(fake_device_cls):
+        def send_feature_report(self, data):
+            features.append(bytes(data))
+            return len(data)
+
+    sys.modules["lib_hid"].Device = FeatureDevice
+    sys.modules["lib_hid"].enumerate = lambda vid=0, pid=0: [_ally_x_entry()]
+    root = str(tmp_path)
+    dmi = os.path.join(root, "sys/class/dmi/id")
+    os.makedirs(dmi)
+    for name, content in {
+        "board_name": "RC74XA",
+        "product_name": "ROG XBOX Ally X RC74XA RC74XA",
+        "sys_vendor": "ASUS",
+    }.items():
+        with open(os.path.join(dmi, name), "w") as handle:
+            handle.write(content)
+    led = os.path.join(root, "sys/class/leds", "ally:rgb:joystick_rings")
+    os.makedirs(led)
+    # Even when the kernel fixes multi_max_intensity to 16777215, RC74XA must stay on Aura HID.
+    for name, content in {
+        "multi_index": "rgb rgb rgb rgb",
+        "multi_intensity": "0 0 0 0",
+        "multi_max_intensity": "16777215 16777215 16777215 16777215",
+        "max_brightness": "255",
+        "brightness": "128",
+    }.items():
+        with open(os.path.join(led, name), "w") as handle:
+            handle.write(content)
+
+    device = _reload_device()
+    ctx = device.build_device(sysfs_root=root, ambilight=False)
+    controller = ctx["device"]
+    assert ctx["info"]["name"] == "ROG Xbox Ally X20"
+    assert isinstance(controller, adapters.AsusAllyHidDevice)
+    assert ctx["capabilities"]["states"]["color"] == "supported"
+    assert ctx["capabilities"]["zones"] == 1
+    assert ctx["capabilities"]["perZone"] is False
+    assert ctx["capabilities"]["layoutKind"] == "uniform"
+    assert ctx["capabilities"]["xboxButtonLed"] is True
+
+    writes.clear()
+    features.clear()
+    assert controller.apply_solid((74, 125, 255), 100, True) is True
+    assert [p[:6] for p in features] == [
+        bytes.fromhex("5ad109011b00"),
+        bytes.fromhex("5ad121020008"),
+        bytes([0x5A]) + b"ASUS ",
+        bytes.fromhex("5dbac5c40300"),
+        bytes.fromhex("5ab300004a6a"),
+        bytes.fromhex("5ab500000000"),
+        bytes.fromhex("5ab400000000"),
+    ]
+    assert [p[:5] for p in writes] == [bytes.fromhex("5dd1200103")]
+
+    # Subsequent frame (e.g. Ambilight / Clock / Battery) sends 0x5A B3 zone 0 + 0x5A B5 (no 0xB4 apply).
+    writes.clear()
+    features.clear()
+    assert controller.apply_zones([(0, 255, 0)], 100, True) is True
+    assert [p[:7] for p in features] == [
+        bytes.fromhex("5ab3000000d900"),
+        bytes.fromhex("5ab50000000000"),
+    ]
+    assert writes == []
+
+    # Sleep charging preserves bit 0x10 (Xbox button LED ON).
+    features.clear()
+    assert controller.set_sleep_charging_indicator(True) is True
+    assert features[-1][:5] == bytes.fromhex("5ad109011f")
+
+    # Breathing hardware effect enables Xbox button breathing and uses 0x5A feature reports.
+    writes.clear()
+    features.clear()
+    assert controller.apply_hardware_effect("breathing", (0, 255, 0), 50, 60, True) is True
+    assert bytes.fromhex("5ad121020108") in [p[:6] for p in features]
+    assert bytes.fromhex("5dbac5c402") in [p[:5] for p in features]
+    assert bytes.fromhex("5ab3000100d900") in [p[:7] for p in features]
+    assert bytes.fromhex("5ab5") in [p[:2] for p in features]
+    assert bytes.fromhex("5ab4") in [p[:2] for p in features]
+    assert writes == []
+
+    # Turning rings OFF keeps Xbox button LED ON when its independent toggle is enabled.
+    writes.clear()
+    features.clear()
+    assert controller.apply_solid((0, 0, 0), 0, False) is True
+    assert bytes.fromhex("5ad109010f") not in [p[:5] for p in features]
+    assert bytes.fromhex("5dbac5c400") in [p[:5] for p in features]
+    assert bytes.fromhex("5ab30000000000") in [p[:7] for p in features]
+    assert writes == []
+
+    # Toggling the Xbox button LED OFF clears bit 0x10 and sets brightness 0 without touching rings.
+    writes.clear()
+    features.clear()
+    assert controller.set_xbox_button_led_enabled(False) is True
+    assert [p[:5] for p in features] == [bytes.fromhex("5ad109010f")]
+    assert [p[:5] for p in writes] == [bytes.fromhex("5dd1200100")]
+
+    # Turning rings back ON while Xbox button LED toggle is OFF keeps Xbox button LED OFF.
+    writes.clear()
+    features.clear()
+    assert controller.apply_solid((255, 0, 0), 100, True) is True
+    assert bytes.fromhex("5ad109010f") in [p[:5] for p in features]
+    assert bytes.fromhex("5ad109011f") not in [p[:5] for p in features]
+    assert [p[:5] for p in writes] == [bytes.fromhex("5dd1200100")]
+
+    # Toggling the Xbox button LED back ON sets bit 0x10 and brightness 3 independently.
+    writes.clear()
+    features.clear()
+    assert controller.set_xbox_button_led_enabled(True) is True
+    assert bytes.fromhex("5ad109011f") in [p[:5] for p in features]
+    assert [p[:5] for p in writes] == [bytes.fromhex("5dd1200103")]
     sys.modules.pop("device", None)
 
 

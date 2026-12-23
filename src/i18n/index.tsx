@@ -267,6 +267,9 @@ const es: Record<string, string> = {
   "sleepCharging.section": "Suspensión",
   "sleepCharging.label": "Indicador de carga durante la suspensión",
   "sleepCharging.hint": "Hace parpadear los anillos mientras la consola está suspendida y cargando.",
+  "xboxButtonLed.section": "Botón Xbox",
+  "xboxButtonLed.label": "Luz del botón Xbox",
+  "xboxButtonLed.hint": "Enciende o apaga el LED verde del botón Xbox de forma independiente a los anillos.",
 
   "report.button": "Enviar un reporte",
   "report.button.desc": "¿Algo falla o te gustaría añadir una función a Colores? Cuéntamelo y enviaré también el contexto técnico de las luces.",
@@ -557,6 +560,9 @@ const en: Record<string, string> = {
   "sleepCharging.section": "Sleep",
   "sleepCharging.label": "Charging indicator during sleep",
   "sleepCharging.hint": "Blinks the rings while the console is asleep and charging.",
+  "xboxButtonLed.section": "Xbox button",
+  "xboxButtonLed.label": "Xbox button light",
+  "xboxButtonLed.hint": "Turns the green Xbox button LED on or off independently from the joystick rings.",
 
   "report.button": "Send a report",
   "report.button.desc": "Something broken or have a feature in mind for Colores? Tell me and I'll include the lighting's technical context.",
